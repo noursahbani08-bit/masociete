@@ -50,15 +50,35 @@ const f={...JSON.parse(JSON.stringify(d)),id:uid(),numero:numero('F'),date:jour(
 function payer(id){const f=find('fac',id),m=r2(num($('pm').value));if(m<=0||m>r2(calc(f).ttc-paye(f)))return alert('Montant invalide');f.paiements.push({m,d:$('pd').value||jour(),mode:$('po').value});save();doc('fac',id)}
 function avoir(id){const f=find('fac',id);if(!confirm('Annuler définitivement cette facture par un avoir ?'))return;const a={...JSON.parse(JSON.stringify(f)),id:uid(),numero:numero('A'),date:jour(),avoirDe:f.numero,paiements:[]};f.annulee=true;D.fac.push(a);const d=D.dev.find(x=>x.numero===f.devis);if(d)d.statut='Accepté';save();doc('fac',a.id)}
 const mention=date=>'TVA non applicable, '+(date<'2027-01-01'?'article 293 B du CGI':'art. L. 233-3 du CIBS');
-function texte(k,d){const v=d.vendeur,c=d.acheteur,t=calc(d),F=k==='fac',s=d.avoirDe?-1:1,e=n=>eur(n*s);
-return[(d.avoirDe?'AVOIR':F?'FACTURE':'DEVIS')+' n° '+d.numero,'Date d’émission : '+fr(d.date),d.avoirDe&&'Annule la facture '+d.avoirDe,'',v.commercial+' - '+(v.nom||'')+' EI',v.adresse,'SIREN '+(v.siren||'')+' - SIRET '+(v.siret||''),v.immat,[v.tel,v.email].filter(Boolean).join(' - '),v.tvaNum&&'N° TVA : '+v.tvaNum,v.assurance&&'Assurance : '+v.assurance,'','CLIENT : '+nom(c),c.adresse,c.siren&&'SIREN '+c.siren,'Adresse des travaux : '+(d.adresse||c.adresse||''),d.realisation&&(F?'Travaux réalisés le ':'Travaux prévus le ')+fr(d.realisation),'Nature de l’opération : prestation de services',d.devis&&'Devis '+d.devis,'',...d.lignes.map(l=>`• ${l.t} : ${l.q} ${l.u||''} x ${e(num(l.pu))} = ${e(r2(num(l.q)*num(l.pu)))}`),'',t.rem&&'Remise '+d.remise+' % : '+e(-t.rem),'Total HT : '+e(t.ht),t.tva&&'TVA '+v.taux+' % : '+e(t.tva),'TOTAL À PAYER : '+e(t.ttc),v.tva==='Franchise en base'&&mention(d.date),'',!F&&'Devis valable jusqu’au '+fr(d.validite),v.paiement,d.echeance&&!d.avoirDe&&'Échéance : '+fr(d.echeance),'Pas d’escompte pour paiement anticipé.','Pénalités de retard : '+v.penalites+'.',c.siren&&'Indemnité forfaitaire pour frais de recouvrement : 40 €.',!c.siren&&v.mediateur&&'Médiateur : '+v.mediateur,!F&&'\nDate, signature et mention « Bon pour accord » :'].filter(x=>x||x==='')}
-function pdf(k,d){const L=[];texte(k,d).forEach((l,i)=>{let t=String(l).replace(/’/g,"'").replace(/[\u202f]/g,' ').replace(/€/g,'\x80').replace(/•/g,'-').replace(/[^\x20-\x7e\x80\xa0-\xff\n]/g,'?');t.split('\n').forEach(r=>{do{let n=r.length>90?r.lastIndexOf(' ',90):r.length;if(n<1)n=90;L.push([r.slice(0,n),i?10:16]);r=r.slice(n).trim()}while(r)})});
-const O=['<</Type/Catalog/Pages 2 0 R>>','','<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'],P=[];
-for(let i=0;i<L.length;i+=50){const c=L.slice(i,i+50).map(([t,z],j)=>`BT /F ${z} Tf 45 ${800-j*15} Td (${t.replace(/[\\()]/g,'\\$&')}) Tj ET`).join('\n');P.push(O.length+1);O.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R>>>>/Contents ${O.length+2} 0 R>>`,`<</Length ${c.length}>>\nstream\n${c}\nendstream`)}
-O[1]=`<</Type/Pages/Count ${P.length}/Kids[${P.map(n=>n+' 0 R').join(' ')}]>>`;
-let out='%PDF-1.4\n';const x=O.map((o,i)=>{const p=out.length;out+=`${i+1} 0 obj\n${o}\nendobj\n`;return p});const xr=out.length;
+function pdf(k,d){const v=d.vendeur,c=d.acheteur,t=calc(d),F=k==='fac',s=d.avoirDe?-1:1,e=n=>eur(n*s),P=[];let o='',y=0;
+const net=x=>String(x??'').replace(/’/g,"'").replace(/\u202f/g,' ').replace(/€/g,'\x80').replace(/[^\x20-\x7e\x80\xa0-\xff]/g,'?');
+const W=(x,z)=>[...x].reduce((n,ch)=>n+(/[ .,:;'!il|]/.test(ch)?.278:/[-()\/rtfj]/.test(ch)?.333:/[MWm%]/.test(ch)?.85:/[A-Z]/.test(ch)?.69:.556),0)*z;
+const T=(x,X,Y,z=9,b,right,g=0)=>{x=net(x);o+=`${g} g BT /F${b?2:1} ${z} Tf ${right?X-W(x,z):X} ${Y} Td (${x.replace(/[\\()]/g,'\\$&')}) Tj ET\n`};
+const R=(X,Y,w,h,g)=>{o+=`${g} g ${X} ${Y} ${w} ${h} re f\n`};
+const coupe=(x,w,z=9)=>String(x||'').split('\n').flatMap(p=>{const L=[];let l='';p.split(/\s+/).forEach(m=>{while(W(m,z)>w){let n=m.length;while(n>1&&W(m.slice(0,n),z)>w)n--;if(l){L.push(l);l=''}L.push(m.slice(0,n));m=m.slice(n)}const n=l?l+' '+m:m;if(W(n,z)>w){L.push(l);l=m}else l=n});if(l)L.push(l);return L});
+const fin=()=>{P.push(o);o=''},place=h=>{if(y-h<50){fin();y=800;return true}return false};
+R(0,742,595,100,0);T(v.commercial,40,795,24,1,0,1);T((v.nom||'')+' EI',40,777,10,0,0,1);
+T(d.avoirDe?'AVOIR':F?'FACTURE':'DEVIS',555,795,22,1,1,1);T('N° '+d.numero,555,777,11,0,1,1);T('Date : '+fr(d.date),555,762,9,0,1,1);
+const bloc=(X,titre,lignes)=>{let Y=718;T(titre,X,Y,8,1,0,.45);Y-=15;lignes.filter(Boolean).forEach((l,i)=>coupe(l,230,i?9:11).forEach(m=>{T(m,X,Y,i?9:11,!i);Y-=12}));return Y};
+y=Math.min(bloc(40,'ÉMETTEUR',[v.commercial,v.adresse,'SIREN '+v.siren,'SIRET '+v.siret,v.immat,v.tel,v.email,v.tvaNum&&'N° TVA '+v.tvaNum]),bloc(325,'CLIENT',[nom(c),c.adresse,c.siren&&'SIREN '+c.siren]))-10;
+['Adresse des travaux : '+(d.adresse||c.adresse||''),d.realisation&&(F?'Travaux réalisés le ':'Travaux prévus le ')+fr(d.realisation),'Nature de l’opération : prestation de services',d.devis&&'Devis de référence : '+d.devis,d.avoirDe&&'Annule la facture '+d.avoirDe].filter(Boolean).forEach(l=>coupe(l,515).forEach(m=>{T(m,40,y);y-=12}));
+const entete=()=>{R(40,y-20,515,20,0);[['Désignation',48],['Qté',335,1],['Unité',345],['Prix unit. HT',468,1],['Total HT',547,1]].forEach(([x,X,r])=>T(x,X,y-14,9,1,r,1));y-=20};
+y-=10;entete();d.lignes.forEach((l,i)=>{const L=coupe(l.t,230),h=L.length*12+10;if(place(h))entete();if(i%2)R(40,y-h,515,h,.95);L.forEach((m,j)=>T(m,48,y-15-j*12));T(l.q,335,y-15,9,0,1);T(l.u,345,y-15);T(e(num(l.pu)),468,y-15,9,0,1);T(e(r2(num(l.q)*num(l.pu))),547,y-15,9,0,1);y-=h});
+R(40,y,515,1,0);place(100);y-=18;
+const ligne=(a,b)=>{T(a,345,y);T(b,547,y,9,0,1);y-=14};
+if(t.rem){ligne('Sous-total HT',e(t.brut));ligne('Remise '+d.remise+' %',e(-t.rem))}ligne('Total HT',e(t.ht));if(t.tva)ligne('TVA '+v.taux+' %',e(t.tva));
+R(335,y-18,220,26,0);T(d.avoirDe?'TOTAL AVOIR':'TOTAL À PAYER',345,y-9,11,1,0,1);T(e(t.ttc),547,y-9,13,1,1,1);y-=36;
+const para=(x,b)=>coupe(x,515,8).forEach(m=>{place(11);T(m,40,y,8,b);y-=11});
+if(v.tva==='Franchise en base')para(mention(d.date),1);y-=6;
+[!F&&'Devis valable jusqu’au '+fr(d.validite),'Conditions de paiement : '+v.paiement,d.echeance&&!d.avoirDe&&'Échéance : '+fr(d.echeance),'Pas d’escompte pour paiement anticipé.','Pénalités de retard : '+v.penalites+'.',c.siren&&'Indemnité forfaitaire pour frais de recouvrement : 40 €.',v.assurance&&'Assurance professionnelle : '+v.assurance,!c.siren&&v.mediateur&&'Médiateur de la consommation : '+v.mediateur].filter(Boolean).forEach(x=>para(x));
+if(!F){place(80);y-=10;T('Date, signature et mention « Bon pour accord » :',325,y,9,1);o+=`.6 G 325 ${y-65} 230 55 re S\n`}
+fin();
+const O=['<</Type/Catalog/Pages 2 0 R>>','',...['Helvetica','Helvetica-Bold'].map(f=>`<</Type/Font/Subtype/Type1/BaseFont/${f}/Encoding/WinAnsiEncoding>>`)],ids=[];
+P.forEach((p,i)=>{o='';T([v.commercial,'SIRET '+v.siret,d.numero,'Page '+(i+1)+'/'+P.length].join('  ·  '),40,28,7,0,0,.45);const q=p+o;ids.push(O.length+1);O.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents ${O.length+2} 0 R>>`,`<</Length ${q.length}>>\nstream\n${q}\nendstream`)});
+O[1]=`<</Type/Pages/Count ${ids.length}/Kids[${ids.map(n=>n+' 0 R').join(' ')}]>>`;
+let out='%PDF-1.4\n';const x=O.map((b,i)=>{const p=out.length;out+=`${i+1} 0 obj\n${b}\nendobj\n`;return p}),xr=out.length;
 out+=`xref\n0 ${O.length+1}\n0000000000 65535 f \n`+x.map(p=>String(p).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${O.length+1}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;
-return Uint8Array.from(out,c=>c.charCodeAt())}
+return Uint8Array.from(out,ch=>ch.charCodeAt())}
 function fichier(blob,n){const f=new File([blob],n,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click()}
 const partager=(k,id)=>{const d=find(k,id);fichier(new Blob([pdf(k,d)],{type:'application/pdf'}),d.numero+'.pdf')};
 const saveSet=()=>{lire('set',D.set);save();alert('Enregistré')};
